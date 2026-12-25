@@ -1,0 +1,71 @@
+%% C4 Level 3 - Component diagram of the Kitchen Routing Service (Hexagonal)
+graph TD
+    Client["HTTP Client"]
+
+    subgraph Presentation["infrastructure.presentation (Primary / driving adapters)"]
+        OrderCtl["FoodOrderRestController<br/>@RateLimiter orderIntake"]
+        KitchenCtl["KitchenRestController"]
+        Errors["GlobalExceptionHandler<br/>RFC 9457 ProblemDetail"]
+    end
+
+    subgraph Application["application (Use cases)"]
+        Service["FoodOrderApplicationService<br/>@Transactional orchestration"]
+        Mapper["OrderViewMapper / DTOs"]
+    end
+
+    subgraph Domain["domain (Pure Java 21 - hexagon core)"]
+        Aggregate["FoodOrder (Aggregate Root)<br/>+ Builder"]
+        Line["OrderLine (Entity)"]
+        State["OrderStatus (State)"]
+        VO["Value Objects (records)<br/>Money, DeliveryAddress, StationLoad ..."]
+        Strategy["KitchenRoutingStrategy (Strategy)<br/>CategoryBased / LoadBalanced"]
+        Factory["KitchenRoutingStrategyFactory"]
+        Events["Domain Events (sealed)"]
+        RepoPort["FoodOrderRepositoryPort"]
+        PayPort["PaymentPort"]
+        MenuPort["MenuCatalogPort"]
+        EvtPort["DomainEventPublisherPort"]
+    end
+
+    subgraph Secondary["infrastructure (Secondary / driven adapters)"]
+        JpaAdapter["JpaFoodOrderRepositoryAdapter<br/>+ JPA entity + mapper"]
+        PayAdapter["ResilientPaymentGatewayAdapter<br/>Adapter + ACL + @CircuitBreaker"]
+        GatewayClient["ExternalPaymentGatewayClient"]
+        MenuAdapter["InMemoryMenuCatalogAdapter"]
+        Publisher["SpringDomainEventPublisherAdapter"]
+        Listeners["KitchenDisplay / CourierDispatch / AuditTrail listeners"]
+        Decorator["MeteredRoutingStrategyDecorator (Decorator)"]
+    end
+
+    DB[("PostgreSQL / H2")]
+    Gateway["Payment Gateway"]
+
+    Client --> OrderCtl
+    Client --> KitchenCtl
+    OrderCtl --> Service
+    KitchenCtl --> Service
+    Service --> Mapper
+    Service --> Aggregate
+    Aggregate --> Line
+    Aggregate --> State
+    Aggregate --> VO
+    Aggregate --> Strategy
+    Aggregate --> Events
+    Factory --> Strategy
+    Service --> RepoPort
+    Service --> PayPort
+    Service --> MenuPort
+    Service --> EvtPort
+
+    JpaAdapter -. implements .-> RepoPort
+    PayAdapter -. implements .-> PayPort
+    MenuAdapter -. implements .-> MenuPort
+    Publisher -. implements .-> EvtPort
+    Decorator -. wraps .-> Strategy
+
+    JpaAdapter --> DB
+    PayAdapter --> GatewayClient --> Gateway
+    Publisher --> Listeners
+
+    style Aggregate fill:#EFF6FF,stroke:#2563EB,stroke-width:2px
+    style DB fill:#F0FDF4,stroke:#16A34A,stroke-width:2px

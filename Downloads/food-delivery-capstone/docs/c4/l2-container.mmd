@@ -1,0 +1,24 @@
+%% C4 Level 2 - Container diagram
+graph TD
+    Client["Mobile App / Kitchen Tablet / Courier App<br/>[Container: client apps]"]
+    Gateway["Reverse Proxy / Ingress<br/>[Container: nginx, TLS termination, port 443]"]
+
+    subgraph Boundary["Food Delivery & Kitchen Routing System"]
+        API["Kitchen Routing Service<br/>[Container: Spring Boot 3, Java 21, port 8080]<br/>REST API + Hexagonal domain + Resilience4j"]
+        DB[("Kitchen Core Database<br/>[Container: PostgreSQL 16]<br/>food_orders, order_lines - private schema")]
+        Bus["In-process Domain Event Multicaster<br/>[Container: Spring ApplicationEvents, @Async after-commit]"]
+        Workers["Event Listeners<br/>[Components: KDS, Courier Dispatch, Audit]"]
+    end
+
+    Payment["Payment Gateway<br/>[External System]"]
+    Dispatch["Courier Dispatch Platform<br/>[External System]"]
+    Prom["Monitoring<br/>[Prometheus / Actuator scraping]"]
+
+    Client -->|"HTTPS / JSON"| Gateway
+    Gateway -->|"HTTP /api/v1/**"| API
+    API -->|"JDBC 5432 (private network only)"| DB
+    API -->|"publish DomainEvent"| Bus
+    Bus -->|"async, after commit"| Workers
+    Workers -->|"dispatch request"| Dispatch
+    API -->|"HTTPS + Circuit Breaker"| Payment
+    Prom -->|"GET /actuator/metrics, /actuator/health"| API

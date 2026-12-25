@@ -1,0 +1,9 @@
+# Activated in Docker Compose: SPRING_PROFILES_ACTIVE=postgres
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://postgres:5432/kitchen_core_db}
+    username: ${DB_USER:kitchen}
+    password: ${DB_PASSWORD:kitchen}
+  jpa:
+    hibernate:
+      ddl-auto: update

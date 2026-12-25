@@ -1,0 +1,620 @@
+{
+    "openapi": "3.0.1",
+    "info": {
+        "title": "Food Delivery & Kitchen Routing API",
+        "description": "ICSI304 capstone: place food orders, route them to kitchen stations, track preparation and courier hand-over.",
+        "contact": {
+            "name": "ICSI304 Student"
+        },
+        "license": {
+            "name": "Academic use"
+        },
+        "version": "1.0.0"
+    },
+    "servers": [
+        {
+            "url": "http://localhost:8080",
+            "description": "Generated server url"
+        }
+    ],
+    "tags": [
+        {
+            "name": "Food Orders",
+            "description": "Order lifecycle: place, prepare, pick up, deliver, cancel"
+        }
+    ],
+    "paths": {
+        "/api/v1/orders": {
+            "post": {
+                "tags": [
+                    "Food Orders"
+                ],
+                "summary": "Place a food order",
+                "description": "Validates the basket, authorizes payment (circuit-breaker protected) and routes every line to a kitchen station.",
+                "operationId": "placeOrder",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CreateOrderRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "400": {
+                        "description": "Validation error, unknown SKU or basket below minimum",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OrderView"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Order intake rate limit exceeded",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OrderView"
+                                }
+                            }
+                        }
+                    },
+                    "201": {
+                        "description": "Order accepted and routed to the kitchen",
+                        "headers": {
+                            "Location": {
+                                "description": "URI of the new order",
+                                "style": "simple"
+                            }
+                        },
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OrderView"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/orders/{orderId}/pickup": {
+            "post": {
+                "tags": [
+                    "Food Orders"
+                ],
+                "summary": "Courier picks up a ready order",
+                "operationId": "pickUp",
+                "parameters": [
+                    {
+                        "name": "orderId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/HandOverRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "404": {
+                        "description": "Order not found",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OrderView"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Order is not READY_FOR_PICKUP",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OrderView"
+                                }
+                            }
+                        }
+                    },
+                    "200": {
+                        "description": "Order handed over to courier",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OrderView"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Missing courierId",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OrderView"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/orders/{orderId}/lines/{lineId}/prepared": {
+            "post": {
+                "tags": [
+                    "Food Orders"
+                ],
+                "summary": "Kitchen station marks one line as prepared",
+                "description": "When the last line is prepared the order becomes READY_FOR_PICKUP and Courier Dispatch is notified asynchronously.",
+                "operationId": "markLinePrepared",
+                "parameters": [
+                    {
+                        "name": "orderId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "lineId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "404": {
+                        "description": "Order or line not found",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OrderView"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Line already prepared or order not IN_KITCHEN",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OrderView"
+                                }
+                            }
+                        }
+                    },
+                    "200": {
+                        "description": "Line prepared",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OrderView"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/orders/{orderId}/delivery": {
+            "post": {
+                "tags": [
+                    "Food Orders"
+                ],
+                "summary": "Courier confirms delivery",
+                "operationId": "confirmDelivery",
+                "parameters": [
+                    {
+                        "name": "orderId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "404": {
+                        "description": "Order not found",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OrderView"
+                                }
+                            }
+                        }
+                    },
+                    "200": {
+                        "description": "Order delivered",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OrderView"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Order is not PICKED_UP",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OrderView"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/orders/{orderId}": {
+            "get": {
+                "tags": [
+                    "Food Orders"
+                ],
+                "summary": "Get an order with its kitchen station assignments",
+                "operationId": "getOrder",
+                "parameters": [
+                    {
+                        "name": "orderId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "404": {
+                        "description": "Order not found",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OrderView"
+                                }
+                            }
+                        }
+                    },
+                    "200": {
+                        "description": "Order found",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OrderView"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Food Orders"
+                ],
+                "summary": "Cancel an order before any food is prepared",
+                "operationId": "cancel",
+                "parameters": [
+                    {
+                        "name": "orderId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "reason",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Order cancelled"
+                    },
+                    "404": {
+                        "description": "Order not found"
+                    },
+                    "409": {
+                        "description": "Kitchen already prepared food or order already finished"
+                    }
+                }
+            }
+        },
+        "/api/v1/menu": {
+            "get": {
+                "tags": [
+                    "Kitchen & Menu"
+                ],
+                "summary": "Orderable menu items with their category and capable stations",
+                "operationId": "menu",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/MenuItemView"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/kitchen/stations/load": {
+            "get": {
+                "tags": [
+                    "Kitchen & Menu"
+                ],
+                "summary": "Queued lines per kitchen station and the active routing policy",
+                "operationId": "stationLoad",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StationLoadView"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "CreateOrderRequest": {
+                "required": [
+                    "customerId",
+                    "deliveryAddress",
+                    "lines"
+                ],
+                "type": "object",
+                "properties": {
+                    "customerId": {
+                        "maxLength": 64,
+                        "minLength": 0,
+                        "type": "string",
+                        "example": "cust-1001"
+                    },
+                    "deliveryAddress": {
+                        "$ref": "#/components/schemas/DeliveryAddressRequest"
+                    },
+                    "lines": {
+                        "maxItems": 20,
+                        "minItems": 0,
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/OrderLineRequest"
+                        }
+                    }
+                },
+                "description": "Place a food order"
+            },
+            "DeliveryAddressRequest": {
+                "required": [
+                    "district",
+                    "street"
+                ],
+                "type": "object",
+                "properties": {
+                    "street": {
+                        "maxLength": 255,
+                        "minLength": 0,
+                        "type": "string",
+                        "example": "Peace Avenue 17, apt 45"
+                    },
+                    "district": {
+                        "maxLength": 80,
+                        "minLength": 0,
+                        "type": "string",
+                        "example": "Sukhbaatar"
+                    },
+                    "latitude": {
+                        "maximum": 90,
+                        "exclusiveMaximum": false,
+                        "minimum": -90,
+                        "exclusiveMinimum": false,
+                        "type": "number",
+                        "format": "double",
+                        "example": 47.9185
+                    },
+                    "longitude": {
+                        "maximum": 180,
+                        "exclusiveMaximum": false,
+                        "minimum": -180,
+                        "exclusiveMinimum": false,
+                        "type": "number",
+                        "format": "double",
+                        "example": 106.9176
+                    }
+                },
+                "description": "Delivery address"
+            },
+            "OrderLineRequest": {
+                "required": [
+                    "sku"
+                ],
+                "type": "object",
+                "properties": {
+                    "sku": {
+                        "type": "string",
+                        "example": "BRG-001"
+                    },
+                    "quantity": {
+                        "maximum": 20,
+                        "minimum": 1,
+                        "type": "integer",
+                        "format": "int32",
+                        "example": 1
+                    }
+                },
+                "description": "One menu item and its quantity"
+            },
+            "OrderLineView": {
+                "type": "object",
+                "properties": {
+                    "lineId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "sku": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "category": {
+                        "type": "string"
+                    },
+                    "quantity": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "lineTotal": {
+                        "type": "number"
+                    },
+                    "station": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                }
+            },
+            "OrderView": {
+                "type": "object",
+                "properties": {
+                    "orderId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "customerId": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "paymentStatus": {
+                        "type": "string"
+                    },
+                    "paymentReference": {
+                        "type": "string"
+                    },
+                    "courierId": {
+                        "type": "string"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "subtotal": {
+                        "type": "number"
+                    },
+                    "deliveryFee": {
+                        "type": "number"
+                    },
+                    "total": {
+                        "type": "number"
+                    },
+                    "placedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "lines": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/OrderLineView"
+                        }
+                    }
+                }
+            },
+            "HandOverRequest": {
+                "required": [
+                    "courierId"
+                ],
+                "type": "object",
+                "properties": {
+                    "courierId": {
+                        "maxLength": 64,
+                        "minLength": 0,
+                        "type": "string",
+                        "example": "courier-77"
+                    }
+                }
+            },
+            "MenuItemView": {
+                "type": "object",
+                "properties": {
+                    "sku": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "category": {
+                        "type": "string"
+                    },
+                    "unitPrice": {
+                        "type": "number"
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "capableStations": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "StationLoadView": {
+                "type": "object",
+                "properties": {
+                    "routingPolicy": {
+                        "type": "string"
+                    },
+                    "queuedLinesPerStation": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "integer",
+                            "format": "int32"
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

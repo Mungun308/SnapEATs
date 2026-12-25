@@ -1,0 +1,72 @@
+spring:
+  application:
+    name: food-delivery-kitchen-routing
+  datasource:
+    url: jdbc:h2:mem:kitchen;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  port: 8080
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+  api-docs:
+    path: /v3/api-docs
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,circuitbreakers,ratelimiters
+  endpoint:
+    health:
+      show-details: always
+  health:
+    circuitbreakers:
+      enabled: true
+    ratelimiters:
+      enabled: true
+
+# ---- Domain configuration -------------------------------------------------
+kitchen:
+  routing:
+    policy: LOAD_BALANCED   # CATEGORY_BASED | LOAD_BALANCED  (Strategy chosen by Factory)
+
+payment:
+  gateway:
+    simulated-latency-ms: 50
+    simulated-failure-rate: 0.0   # set to 1.0 to watch the circuit breaker open
+
+# ---- Resilience4j ---------------------------------------------------------
+resilience4j:
+  circuitbreaker:
+    instances:
+      paymentGateway:
+        register-health-indicator: true
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        slow-call-duration-threshold: 2s
+        slow-call-rate-threshold: 80
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+        record-exceptions:
+          - com.architecture.capstone.infrastructure.payment.ExternalPaymentGatewayClient$PaymentGatewayUnavailableException
+  ratelimiter:
+    instances:
+      orderIntake:
+        register-health-indicator: true
+        limit-for-period: 50
+        limit-refresh-period: 1s
+        timeout-duration: 0

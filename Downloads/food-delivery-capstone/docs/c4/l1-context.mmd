@@ -1,0 +1,27 @@
+%% C4 Level 1 - System Context: Food Delivery & Kitchen Routing
+graph TD
+    Customer["Customer<br/>[Person]<br/>Orders food via mobile app"]
+    Cook["Station Cook<br/>[Person]<br/>Bumps tickets on Kitchen Display"]
+    Courier["Courier<br/>[Person]<br/>Picks up and delivers bags"]
+    Manager["Kitchen Manager<br/>[Person]<br/>Watches station load"]
+
+    System["Food Delivery & Kitchen Routing System<br/>[Software System]<br/>Accepts orders, routes lines to kitchen stations,<br/>tracks preparation, hands over to couriers"]
+
+    Payment["Payment Gateway<br/>[External System]<br/>QPay / card acquirer"]
+    Dispatch["Courier Dispatch Platform<br/>[External / Supporting System]<br/>Assigns nearest courier"]
+    KDS["Kitchen Display Screens<br/>[External System]<br/>Per-station ticket screens"]
+
+    Customer -->|"Places / cancels orders<br/>HTTPS JSON"| System
+    Cook -->|"Marks lines prepared<br/>HTTPS JSON"| System
+    Courier -->|"Confirms pickup & delivery<br/>HTTPS JSON"| System
+    Manager -->|"Reads station load<br/>HTTPS JSON"| System
+    System -->|"Authorizes payment<br/>HTTPS, circuit-breaker protected"| Payment
+    System -->|"OrderReadyForPickupEvent<br/>async"| Dispatch
+    System -->|"OrderRoutedToKitchenEvent<br/>async"| KDS
+
+    classDef system fill:#1168bd,stroke:#0b4884,color:#ffffff
+    classDef person fill:#08427b,stroke:#052e56,color:#ffffff
+    classDef external fill:#999999,stroke:#6b6b6b,color:#ffffff
+    class System system
+    class Customer,Cook,Courier,Manager person
+    class Payment,Dispatch,KDS external
